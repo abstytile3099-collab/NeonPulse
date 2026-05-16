@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
+<title>Neon Pulse Mobile</title>
+
+<style>
+*{
+margin:0;
+padding:0;
+box-sizing:border-box;
+font-family:system-ui;
+}
+
+body{
+background:#050510;
+color:white;
+overflow:hidden;
+height:100vh;
+display:flex;
+flex-direction:column;
+align-items:center;
+justify-content:flex-start;
+}
+
+canvas#bg{
+position:fixed;
+inset:0;
+z-index:-2;
+}
+
+.glow{
+position:fixed;
+width:600px;
+height:600px;
+background:radial-gradient(circle,#6a00ff55,transparent 70%);
+filter:blur(80px);
+z-index:-1;
+animation:move 8s infinite alternate;
+}
+
+@keyframes move{
+0%{transform:translate(-30%,-20%);}
+100%{transform:translate(20%,30%);}
+}
+
+/* HEADER */
+.title{
+margin-top:10px;
+font-size:28px;
+font-weight:900;
+background:linear-gradient(90deg,#00e5ff,#ff00ff,#ffd000);
+-webkit-background-clip:text;
+-webkit-text-fill-color:transparent;
+}
+
+/* GAME AREA */
+.game{
+position:relative;
+margin-top:10px;
+display:flex;
+justify-content:center;
+align-items:center;
+}
+
+canvas#wheel{
+width:300px;
+height:300px;
+filter:drop-shadow(0 0 25px #7a00ff);
+}
+
+.pointer{
+position:absolute;
+width:10px;
+height:160px;
+background:linear-gradient(to bottom,#fff,#00e5ff);
+border-radius:10px;
+bottom:50%;
+box-shadow:0 0 20px #00e5ff;
+}
+
+/* COLORS */
+.colors{
+display:flex;
+flex-wrap:wrap;
+justify-content:center;
+gap:8px;
+margin-top:10px;
+padding:0 10px;
+}
+
+.btn{
+flex:1;
+min-width:80px;
+padding:12px;
+border:none;
+border-radius:14px;
+color:white;
+font-weight:800;
+font-size:12px;
+text-transform:uppercase;
+box-shadow:0 0 15px rgba(255,255,255,.1);
+}
+
+.red{background:#ff004c;}
+.blue{background:#0091ff;}
+.green{background:#00ff99;}
+.purple{background:#a100ff;}
+.gold{background:linear-gradient(45deg,#ffcc00,#fff1a8);color:black;}
+
+.btn.active{
+outline:2px solid white;
+transform:scale(1.05);
+}
+
+/* SPIN */
+.spin{
+margin-top:10px;
+width:90%;
+padding:16px;
+border:none;
+border-radius:18px;
+font-size:18px;
+font-weight:900;
+background:linear-gradient(90deg,#00e5ff,#7a00ff);
+color:white;
+box-shadow:0 0 25px #7a00ff;
+}
+
+.spin:active{
+transform:scale(0.96);
+}
+
+/* STATS */
+.stats{
+position:fixed;
+bottom:0;
+left:0;
+width:100%;
+display:flex;
+justify-content:space-around;
+padding:10px;
+background:rgba(0,0,0,.4);
+backdrop-filter:blur(15px);
+border-top:1px solid rgba(255,255,255,.1);
+}
+
+.stat{
+text-align:center;
+font-size:12px;
+opacity:.9;
+}
+
+.stat b{
+display:block;
+font-size:18px;
+}
+
+/* PERFECT */
+.perfect{
+position:fixed;
+inset:0;
+display:flex;
+align-items:center;
+justify-content:center;
+font-size:70px;
+font-weight:900;
+opacity:0;
+pointer-events:none;
+text-shadow:0 0 30px #00e5ff;
+}
+
+.show{
+animation:pop 1s ease;
+}
+
+@keyframes pop{
+0%{opacity:0;transform:scale(.5);}
+20%{opacity:1;transform:scale(1.2);}
+100%{opacity:0;transform:scale(1);}
+}
+</style>
+</head>
+
+<body>
+
+<div class="glow"></div>
+
+<div class="title">NEON PULSE</div>
+
+<div class="game">
+<canvas id="wheel" width="300" height="300"></canvas>
+<div class="pointer"></div>
+</div>
+
+<div class="colors">
+<button class="btn red" data="red">RED</button>
+<button class="btn blue" data="blue">BLUE</button>
+<button class="btn green" data="green">GREEN</button>
+<button class="btn purple" data="purple">PURPLE</button>
+<button class="btn gold" data="gold">GOLD</button>
+</div>
+
+<button class="spin" id="spin">SPIN</button>
+
+<div class="stats">
+<div class="stat">Combo<b id="combo">0</b></div>
+<div class="stat">Streak<b id="streak">0</b></div>
+<div class="stat">Win<b id="win">0</b></div>
+<div class="stat">Multi<b id="multi">x1</b></div>
+</div>
+
+<div class="perfect" id="perfect">PERFECT</div>
+
+<canvas id="bg"></canvas>
+
+<script>
+const wheel = document.getElementById("wheel");
+const ctx = wheel.getContext("2d");
+
+let angle = 0;
+let velocity = 0;
+let spinning = false;
+
+let selected = null;
+let combo=0, streak=0, win=0, multi=1;
+
+const colors = [
+{n:"red",c:"#ff004c"},
+{n:"blue",c:"#0091ff"},
+{n:"green",c:"#00ff99"},
+{n:"purple",c:"#a100ff"},
+{n:"gold",c:"#ffd000"}
+];
+
+function draw(){
+ctx.clearRect(0,0,300,300);
+const cx=150,cy=150,r=130;
+const total=colors.length;
+
+let start=angle;
+
+colors.forEach(col=>{
+const slice=(Math.PI*2)/total;
+
+ctx.beginPath();
+ctx.moveTo(cx,cy);
+ctx.arc(cx,cy,r,start,start+slice);
+ctx.closePath();
+
+ctx.fillStyle=col.c;
+ctx.shadowBlur=20;
+ctx.shadowColor=col.c;
+ctx.fill();
+
+start+=slice;
+});
+}
+
+function getResult(){
+const normalized=(Math.PI*1.5-angle%(Math.PI*2)+Math.PI*2)%(Math.PI*2);
+const slice=(Math.PI*2)/colors.length;
+
+let idx=Math.floor(normalized/slice);
+return colors[idx];
+}
+
+function spin(){
+if(spinning || !selected) return;
+velocity=0.25;
+spinning=true;
+}
+
+document.getElementById("spin").onclick=spin;
+
+function update(){
+if(spinning){
+angle+=velocity;
+velocity*=0.99;
+
+if(velocity<0.002){
+spinning=false;
+
+const res=getResult();
+
+if(res.n===selected){
+combo++;
+streak++;
+win++;
+multi=(res.n==="gold")?10:2;
+show("PERFECT");
+}else{
+combo=0;
+streak=0;
+multi=1;
+show("MISS");
+}
+
+document.getElementById("combo").textContent=combo;
+document.getElementById("streak").textContent=streak;
+document.getElementById("win").textContent=win;
+document.getElementById("multi").textContent="x"+multi;
+}
+}
+
+draw();
+requestAnimationFrame(update);
+}
+
+function show(t){
+const p=document.getElementById("perfect");
+p.textContent=t;
+p.classList.remove("show");
+void p.offsetWidth;
+p.classList.add("show");
+}
+
+document.querySelectorAll(".btn").forEach(b=>{
+b.onclick=()=>{
+document.querySelectorAll(".btn").forEach(x=>x.classList.remove("active"));
+b.classList.add("active");
+selected=b.dataset.data||b.getAttribute("data");
+};
+});
+
+update();
+
+/* background particles */
+const bg=document.getElementById("bg");
+const b=bg.getContext("2d");
+
+function resize(){
+bg.width=innerWidth;
+bg.height=innerHeight;
+}
+resize();
+addEventListener("resize",resize);
+
+const p=[];
+for(let i=0;i<80;i++){
+p.push({
+x:Math.random()*innerWidth,
+y:Math.random()*innerHeight,
+r:Math.random()*2+1,
+dx:(Math.random()-.5),
+dy:(Math.random()-.5),
+c:["#00e5ff","#ff00ff","#00ff99","#ffd000"][Math.random()*4|0]
+});
+}
+
+function anim(){
+b.clearRect(0,0,bg.width,bg.height);
+p.forEach(o=>{
+o.x+=o.dx;
+o.y+=o.dy;
+if(o.x<0||o.x>innerWidth)o.dx*=-1;
+if(o.y<0||o.y>innerHeight)o.dy*=-1;
+
+b.beginPath();
+b.arc(o.x,o.y,o.r,0,Math.PI*2);
+b.fillStyle=o.c;
+b.shadowColor=o.c;
+b.shadowBlur=15;
+b.fill();
+});
+requestAnimationFrame(anim);
+}
+anim();
+</script>
+
+</body>
+</html>
